@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lillian 的五线谱星际冒险 · Synthesis Tutor 风格认谱游戏</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: #0b1120;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6);
+    }
+    .piano-scroll {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .piano-scroll::-webkit-scrollbar {
+      display: none;
+    }
+    .white-key {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 85%, #e2e8f0 100%);
+      box-shadow: 0 4px 0 #94a3b8, inset 0 -2px 4px rgba(0,0,0,0.08);
+      transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.12s ease;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .white-key:active, .white-key.key-active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #94a3b8;
+      background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%);
+    }
+    .white-key.key-correct {
+      background: linear-gradient(180deg, #a7f3d0 0%, #34d399 100%) !important;
+      box-shadow: 0 1px 0 #059669 !important;
+    }
+    .white-key.key-wrong {
+      background: linear-gradient(180deg, #fecaca 0%, #f87171 100%) !important;
+    }
+    .black-key {
+      background: linear-gradient(180deg, #334155 0%, #0f172a 85%, #020617 100%);
+      box-shadow: 0 4px 0 #020617, 0 4px 8px rgba(0,0,0,0.5);
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .black-key:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #020617;
+    }
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .shake-anim {
+      animation: gentleShake 0.36s ease-in-out;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      50% { transform: scale(1.06); opacity: 0.25; }
+      100% { transform: scale(0.95); opacity: 0.7; }
+    }
+    .pulse-ring {
+      animation: pulseRing 1.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="w-full border-b border-slate-800/80 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2L14.8 8.5L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.5L12 2Z"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">五线谱星际导师</h1>
+          <p class="text-[11px] text-slate-400 truncate">高音谱号 C4–C6 · C大调</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-nav-calib" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition flex items-center gap-1.5">
+          <span>🎙️</span>
+          <span>语音校准</span>
+        </button>
+        <button id="btn-nav-game" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400 transition">
+          开始闯关
+        </button>
+        <button id="btn-mute" type="button" title="声音开关" class="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition text-sm">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-4 flex flex-col gap-4">
+
+    <!-- VIEW 1: CALIBRATION & WARM-UP MODE -->
+    <section id="view-calibration" class="hidden flex-col gap-4">
+      <div class="glass-card rounded-2xl p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 mb-1.5">前置磨合模式</span>
+            <h2 class="text-lg sm:text-xl font-bold text-white">语音 &amp; 竖笛音高识别校准</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">先和设备磨合一下，确认能轻松识别再开始闯关，不让孩子白白挫败。</p>
+          </div>
+          <button id="btn-calib-done" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 transition shrink-0">
+            校准好了，去闯关 →
+          </button>
+        </div>
+
+        <!-- Two Calibration Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+          <!-- Card A: Solfege Speech Calibration -->
+          <div class="rounded-xl bg-slate-900/80 border border-slate-700/70 p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm text-amber-300 flex items-center gap-1.5">
+                <span>🗣️</span> 模式一：唱名语音磨合 (Do Re Mi)
+              </h3>
+              <span id="calib-speech-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">未测试</span>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              点击下方按钮，对着手机说出任意一个唱名（如 <strong class="text-slate-200">“do”、“re”、“mi”、“fa”、“sol”、“la”、“si”</strong>），看看系统能不能准确听懂你的发音。
+            </p>
+
+            <div class="flex items-center gap-2">
+              <button id="btn-calib-speech" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-semibold text-xs sm:text-sm transition">
+                🎤 点击测试说唱名
+              </button>
+              <select id="select-speech-lang" class="bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-2.5">
+                <option value="zh-CN">中文环境 (混合识别)</option>
+                <option value="en-US">英文环境 (Do/Re/Mi)</option>
+              </select>
+            </div>
+
+            <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 min-h-[72px] flex flex-col justify-center">
+              <div class="text-[11px] text-slate-500 mb-1">实时听到的内容：</div>
+              <div id="calib-speech-heard" class="text-sm font-semibold text-slate-300">等待麦克风输入...</div>
+              <div id="calib-speech-matched" class="text-xs text-emerald-400 mt-1 hidden"></div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pt-1" id="calib-solfege-pills">
+              <span data-sol="do" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">do</span>
+              <span data-sol="re" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">re</span>
+              <span data-sol="mi" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">mi</span>
+              <span data-sol="fa" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">fa</span>
+              <span data-sol="sol" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">sol</span>
+              <span data-sol="la" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">la</span>
+              <span data-sol="si" class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-xs">si</span>
+            </div>
+          </div>
+
+          <!-- Card B: Pitch Detection Calibration -->
+          <div class="rounded-xl bg-slate-900/80 border border-slate-700/70 p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm text-sky-300 flex items-center gap-1.5">
+                <span>🎵</span> 模式二：吹竖笛 / 哼唱音高校准
+              </h3>
+              <span id="calib-pitch-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">未开启</span>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              开启后对着麦克风吹竖笛或唱一个长音。高音竖笛实际发音比谱面高一个八度，可选择下方宽容设置：
+            </p>
+
+            <div class="flex items-center gap-2">
+              <button id="btn-calib-pitch" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 font-semibold text-xs sm:text-sm transition">
+                🎧 开启音高检测测试
+              </button>
+            </div>
+
+            <!-- Live Pitch Display -->
+            <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] text-slate-500">音量灵敏度</span>
+                <span id="calib-pitch-hz" class="text-[11px] font-mono text-slate-400">-- Hz</span>
+              </div>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="calib-vol-bar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 w-0 transition-all duration-75"></div>
+              </div>
+              <div class="flex items-baseline justify-between mt-1">
+                <div>
+                  <span class="text-xs text-slate-400">识别音符：</span>
+                  <span id="calib-pitch-note" class="text-xl font-extrabold text-white ml-1">--</span>
+                </div>
+                <span id="calib-pitch-cents" class="text-xs font-medium text-slate-400">等待声音</span>
+              </div>
+            </div>
+
+            <!-- Octave Tolerance Setting -->
+            <div class="rounded-lg bg-slate-800/60 p-2.5 flex flex-col gap-1.5">
+              <label class="text-[11px] font-semibold text-slate-300">八度匹配规则（建议新手选第一项）：</label>
+              <select id="select-octave-mode" class="w-full bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-2">
+                <option value="any">🌟 智能宽容（唱名对了就算对，不卡八度高低）</option>
+                <option value="recorder">🪈 高音竖笛移调（吹高八度自动匹配谱面）</option>
+                <option value="strict">🎯 严格八度（必须音名和八度完全一致）</option>
+              </select>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: MAIN GAMEPLAY -->
+    <section id="view-game" class="flex flex-col gap-3.5">
+
+      <!-- Level & Progress Header -->
+      <div class="glass-card rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <!-- Level Selector -->
+          <div class="flex items-center gap-2 overflow-x-auto piano-scroll py-0.5" id="level-tabs">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Stats Badges -->
+          <div class="flex items-center gap-2 shrink-0 ml-auto">
+            <div class="px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 text-xs font-bold flex items-center gap-1">
+              <span>🔥</span>
+              <span id="stat-streak">0</span>
+              <span class="hidden sm:inline">连击</span>
+            </div>
+            <div class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1">
+              <span>⭐</span>
+              <span id="stat-score">0</span>/<span id="stat-total">10</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-gradient-to-r from-amber-400 via-orange-400 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Synthesis Tutor Mascot + Staff Display -->
+      <div class="glass-card rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3 relative overflow-hidden">
+
+        <!-- Tutor Prompt Bubble -->
+        <div class="flex items-start gap-3">
+          <div id="tutor-avatar" class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shrink-0 shadow-md border border-indigo-400/30 text-lg">
+            🦉
+          </div>
+          <div class="flex-1 bg-slate-900/90 border border-slate-700/70 rounded-2xl rounded-tl-sm px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <p id="tutor-message" class="text-xs sm:text-sm text-slate-200 leading-snug">
+              准备好了吗？看看五线谱上的音符，用钢琴按键或语音回答它吧！
+            </p>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-play-ref" type="button" title="听一下这个音" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-semibold border border-slate-700 transition">
+                🔈 听音
+              </button>
+              <button id="btn-hint" type="button" title="查看提示" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-semibold border border-amber-500/30 transition">
+                💡 提示
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG Treble Staff Canvas -->
+        <div id="staff-container" class="w-full bg-slate-950/60 border border-slate-800/90 rounded-2xl py-2 px-2 flex flex-col items-center justify-center relative">
+          <svg id="staff-svg" viewBox="0 0 420 210" class="w-full max-w-[440px] h-auto select-none">
+            <!-- Rendered dynamically by JS -->
+          </svg>
+          <div id="hint-banner" class="hidden mt-1 mb-1 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-medium">
+          </div>
+        </div>
+
+        <!-- Input Mode Switcher -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="inline-flex rounded-xl bg-slate-900 p-1 border border-slate-800">
+            <button type="button" data-mode="piano" class="mode-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-amber-500 text-slate-950">
+              🎹 钢琴键盘
+            </button>
+            <button type="button" data-mode="speech" class="mode-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white">
+              🗣️ 唱名语音
+            </button>
+            <button type="button" data-mode="pitch" class="mode-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-300 hover:text-white">
+              🎵 吹笛/音高
+            </button>
+          </div>
+
+          <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none">
+            <input id="toggle-labels" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-0" />
+            <span>显示琴键唱名（熟了可关掉盲弹）</span>
+          </label>
+        </div>
+
+        <!-- MODE PANEL A: Voice Solfege Panel (when speech mode active) -->
+        <div id="panel-speech" class="hidden rounded-xl bg-slate-900/90 border border-sky-500/30 p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="flex items-center gap-3 w-full sm:w-auto">
+            <div class="relative shrink-0">
+              <div id="speech-pulse" class="hidden absolute inset-0 rounded-full bg-sky-400 pulse-ring"></div>
+              <button id="btn-speech-toggle" type="button" class="relative w-12 h-12 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xl flex items-center justify-center shadow-lg transition">
+                🎤
+              </button>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div id="speech-status" class="text-xs font-semibold text-sky-300">点击麦克风开始听音</div>
+              <div id="speech-transcript" class="text-sm text-slate-200 truncate mt-0.5">说出 do / re / mi / fa / sol / la / si</div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-400 shrink-0">
+            识别不准时可直接点下方琴键作答
+          </div>
+        </div>
+
+        <!-- MODE PANEL B: Pitch Detection Panel (when pitch mode active) -->
+        <div id="panel-pitch" class="hidden rounded-xl bg-slate-900/90 border border-emerald-500/30 p-3.5 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button id="btn-pitch-toggle" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm transition">
+                🎧 开启吹笛/哼唱监听
+              </button>
+              <div>
+                <div class="text-xs text-slate-400">当前识别音高：<strong id="game-pitch-detected" class="text-white text-sm ml-1">--</strong></div>
+                <div id="game-pitch-tip" class="text-[11px] text-slate-400">稳定保持目标音约 0.25 秒即可过关</div>
+              </div>
+            </div>
+            <div class="w-20 sm:w-28">
+              <div class="text-[10px] text-slate-400 text-right mb-1">音高稳定度</div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="pitch-hold-bar" class="h-full bg-emerald-400 transition-all duration-75" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Piano Keyboard (Always accessible as primary or backup input!) -->
+        <div class="w-full overflow-x-auto piano-scroll pt-1 pb-2">
+          <div id="piano-container" class="relative mx-auto select-none" style="width: 675px; height: 156px;">
+            <!-- Keys generated by JS: 15 white keys (C4 to C6) + black keys -->
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- Round Complete Modal -->
+    <div id="modal-complete" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="glass-card rounded-3xl max-w-sm w-full p-6 text-center flex flex-col items-center gap-3 border border-amber-400/30">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-3xl shadow-xl shadow-amber-500/30">
+          🏆
+        </div>
+        <h2 class="text-xl font-extrabold text-white">本关挑战完成！</h2>
+        <p id="modal-summary" class="text-sm text-slate-300 leading-relaxed"></p>
+        <div class="flex items-center gap-2 w-full mt-2">
+          <button id="btn-modal-replay" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">
+            再练一次
+          </button>
+          <button id="btn-modal-next" type="button" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
+            下一关 →
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. MUSIC DATA: C Major Treble Clef (C4 to C6, 2 Octaves, 15 Natural Notes)
+    // =========================================================================
+    // Step index: 0 = C4, 1 = D4, 2 = E4 (Bottom Line 1), ..., 14 = C6
+    const NOTES = [
+      { id: 'C4', sol: 'do', letter: 'C', octave: 4, step: 0,  freq: 261.63, hint: '下加一线！就像戴着一顶小帽子 🎩' },
+      { id: 'D4', sol: 're', letter: 'D', octave: 4, step: 1,  freq: 293.66, hint: '紧贴在第一线下面，吊在屋檐下' },
+      { id: 'E4', sol: 'mi', letter: 'E', octave: 4, step: 2,  freq: 329.63, hint: '稳稳站在第 1 线上！' },
+      { id: 'F4', sol: 'fa', letter: 'F', octave: 4, step: 3,  freq: 349.23, hint: '住在第 1 间里（1 线和 2 线之间）' },
+      { id: 'G4', sol: 'sol', letter: 'G', octave: 4, step: 4, freq: 392.00, hint: '第 2 线！高音谱号卷卷的中心就是它' },
+      { id: 'A4', sol: 'la', letter: 'A', octave: 4, step: 5,  freq: 440.00, hint: '住在第 2 间里' },
+      { id: 'B4', sol: 'si', letter: 'B', octave: 4, step: 6,  freq: 493.88, hint: '站在最中间的第 3 线上' },
+      { id: 'C5', sol: 'do', letter: 'C', octave: 5, step: 7,  freq: 523.25, hint: '高音 Do！住在第 3 间里' },
+      { id: 'D5', sol: 're', letter: 'D', octave: 5, step: 8,  freq: 587.33, hint: '站在第 4 线上' },
+      { id: 'E5', sol: 'mi', letter: 'E', octave: 5, step: 9,  freq: 659.25, hint: '住在第 4 间里' },
+      { id: 'F5', sol: 'fa', letter: 'F', octave: 5, step: 10, freq: 698.46, hint: '站在最顶上的第 5 线上' },
+      { id: 'G5', sol: 'sol', letter: 'G', octave: 5, step: 11, freq: 783.99, hint: '站在第 5 线的头顶上' },
+      { id: 'A5', sol: 'la', letter: 'A', octave: 5, step: 12, freq: 880.00, hint: '上加一线！穿过它的小横线' },
+      { id: 'B5', sol: 'si', letter: 'B', octave: 5, step: 13, freq: 987.77, hint: '站在上加一线的头顶上' },
+      { id: 'C6', sol: 'do', letter: 'C', octave: 6, step: 14, freq: 1046.50, hint: '最高音 Do！上加二线，有两条小横线' }
+    ];
+
+    const LEVELS = [
+      { id: 0, name: 'L1 · 启蒙三音', desc: 'C4–E4', noteIds: ['C4', 'D4', 'E4'], count: 12 },
+      { id: 1, name: 'L2 · 五线基础', desc: 'C4–G4', noteIds: ['C4', 'D4', 'E4', 'F4', 'G4'], count: 15 },
+      { id: 2, name: 'L3 · 中音进阶', desc: 'G4–C5', noteIds: ['G4', 'A4', 'B4', 'C5'], count: 16 },
+      { id: 3, name: 'L4 · 第一八度', desc: 'C4–C5', noteIds: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'], count: 20 },
+      { id: 4, name: 'L5 · 竖笛高音', desc: 'G4–G5', noteIds: ['G4', 'A4', 'B4', 'C5', 'D5', 'E5', 'F5', 'G5'], count: 20 },
+      { id: 5, name: 'L6 · 高音加线', desc: 'C5–C6', noteIds: ['C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6'], count: 20 },
+      { id: 6, name: 'L7 · 双八度全集', desc: 'C4–C6', noteIds: NOTES.map(n => n.id), count: 25 }
+    ];
+
+    const PRAISE_MSGS = [
+      '太棒了！一眼就认出来了！',
+      '漂亮！就是这个音！',
+      '节奏超稳，继续保持！',
+      '完全不用写简谱也能秒认，厉害！',
+      '准确！小星导师为你点赞！'
+    ];
+
+    // Forgiving Solfege homophone & phonetic dictionary for Chinese + English SpeechRecognition
+    const SOLFEGE_MAP = {
+      do: ['do', 'doh', 'duo', 'dou', 'toe', 'c', '都', '多', '兜', '豆', '斗', '读', '度', '朵', '1', '一'],
+      re: ['re', 'ray', 'rai', 'ri', 'lei', 'd', '瑞', '来', '雷', '累', '热', '蕊', '2', '二'],
+      mi: ['mi', 'me', 'mee', 'may', 'e', '米', '咪', '密', '迷', '蜜', '眯', '3', '三'],
+      fa: ['fa', 'far', 'fah', 'f', '发', '法', '罚', '乏', '4', '四'],
+      sol: ['sol', 'so', 'soul', 'sow', 'saw', 'g', '索', '搜', '梭', '锁', '所', '手', '5', '五'],
+      la: ['la', 'lah', 'law', 'a', '拉', '啦', '辣', '蜡', '蓝', '6', '六'],
+      si: ['si', 'ti', 'tea', 'see', 'sea', 'xi', 'b', '西', '吸', '希', '七', '溪', '洗', '喜', '7']
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      view: 'game', // 'game' | 'calibration'
+      levelIdx: 0,
+      inputMode: 'piano', // 'piano' | 'speech' | 'pitch'
+      octaveMode: 'any', // 'any' | 'recorder' | 'strict'
+      speechLang: 'zh-CN',
+      showKeyLabels: true,
+      muted: false,
+      currentNote: NOTES[0],
+      streak: 0,
+      score: 0,
+      roundTotal: LEVELS[0].count,
+      noteBag: [],
+      locked: false, // prevents double-trigger during success animation
+      // Audio & Mic handles
+      audioCtx: null,
+      speechRec: null,
+      speechActive: false,
+      pitchStream: null,
+      pitchAnalyser: null,
+      pitchRaf: null,
+      pitchActive: false,
+      pitchHoldStart: 0,
+      pitchLastMatchedId: null
+    };
+
+    // Load saved settings safely
+    try {
+      const saved = JSON.parse(localStorage.getItem('lillian_staff_prefs') || '{}');
+      if (saved.octaveMode) state.octaveMode = saved.octaveMode;
+      if (saved.speechLang) state.speechLang = saved.speechLang;
+      if (typeof saved.levelIdx === 'number' && LEVELS[saved.levelIdx]) { state.levelIdx = saved.levelIdx; state.roundTotal = LEVELS[saved.levelIdx].count; }
+    } catch (e) {}
+
+    function savePrefs() {
+      try {
+        localStorage.setItem('lillian_staff_prefs', JSON.stringify({
+          octaveMode: state.octaveMode,
+          speechLang: state.speechLang,
+          levelIdx: state.levelIdx
+        }));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO SYNTHESIZER (Warm Recorder / Flute-like Tone + SFX)
+    // =========================================================================
+    function ensureAudioCtx() {
+      if (!state.audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) state.audioCtx = new AC();
+      }
+      if (state.audioCtx && state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume();
+      }
+      return state.audioCtx;
+    }
+
+    function playNoteSound(freq, duration = 0.45) {
+      if (state.muted) return;
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * 2, now);
+
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.12, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.28, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc1.connect(gain);
+      osc2.connect(g2);
+      g2.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + duration + 0.02);
+      osc2.stop(now + duration + 0.02);
+    }
+
+    function playChime(isSuccess) {
+      if (state.muted) return;
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      if (isSuccess) {
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.08);
+        osc.frequency.setValueAtTime(783.99, now + 0.16);
+      } else {
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.linearRampToValueAtTime(185, now + 0.18);
+      }
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+
+    // =========================================================================
+    // 4. SVG TREBLE STAFF RENDERER (C4 to C6)
+    // =========================================================================
+    function renderStaff(note, status = 'idle') {
+      const svg = document.getElementById('staff-svg');
+      const lineSpacing = 16; // 8px per diatonic step
+      const stepPx = lineSpacing / 2;
+      const bottomLineY = 148; // E4 (step 2)
+
+      const yForStep = (step) => bottomLineY - (step - 2) * stepPx;
+
+      let html = '';
+
+      // 5 Staff Lines (steps 2, 4, 6, 8, 10 -> E4, G4, B4, D5, F5)
+      for (let s = 2; s <= 10; s += 2) {
+        const y = yForStep(s);
+        html += `<line x1="36" y1="${y}" x2="384" y2="${y}" stroke="#475569" stroke-width="1.8" />`;
+      }
+
+      // Treble Clef Symbol
+      html += `<text x="52" y="148" font-size="96" fill="#94a3b8" font-family="serif" style="user-select:none;">𝄞</text>`;
+
+      // Note X position
+      const noteX = 240;
+      const noteY = yForStep(note.step);
+
+      // Ledger lines!
+      // Below staff: C4 (step 0)
+      if (note.step === 0) {
+        const ly = yForStep(0);
+        html += `<line x1="${noteX - 22}" y1="${ly}" x2="${noteX + 22}" y2="${ly}" stroke="#94a3b8" stroke-width="2" />`;
+      }
+      // Above staff: A5 (step 12), B5 (step 13), C6 (step 14)
+      if (note.step >= 12) {
+        const ly1 = yForStep(12);
+        html += `<line x1="${noteX - 22}" y1="${ly1}" x2="${noteX + 22}" y2="${ly1}" stroke="#94a3b8" stroke-width="2" />`;
+      }
+      if (note.step >= 14) {
+        const ly2 = yForStep(14);
+        html += `<line x1="${noteX - 22}" y1="${ly2}" x2="${noteX + 22}" y2="${ly2}" stroke="#94a3b8" stroke-width="2" />`;
+      }
+
+      // Note color by status
+      let fill = '#f8fafc';
+      let glow = '';
+      if (status === 'correct') {
+        fill = '#34d399';
+        glow = `<circle cx="${noteX}" cy="${noteY}" r="22" fill="rgba(52,211,153,0.22)" />`;
+      } else if (status === 'wrong') {
+        fill = '#f87171';
+      }
+
+      // Stem direction: up if step < 6 (below B4), down if step >= 6
+      const stemUp = note.step < 6;
+      const stemX = stemUp ? noteX + 9.5 : noteX - 9.5;
+      const stemY2 = stemUp ? noteY - 42 : noteY + 42;
+
+      html += glow;
+      html += `<line x1="${stemX}" y1="${noteY}" x2="${stemX}" y2="${stemY2}" stroke="${fill}" stroke-width="2.4" stroke-linecap="round" />`;
+      html += `<ellipse cx="${noteX}" cy="${noteY}" rx="11" ry="8" transform="rotate(-18 ${noteX} ${noteY})" fill="${fill}" />`;
+
+      // Show note name badge next to note on correct answer!
+      if (status === 'correct') {
+        html += `
+          <g transform="translate(${noteX + 34}, ${noteY - 12})">
+            <rect width="74" height="26" rx="13" fill="#059669" />
+            <text x="37" y="17" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">${note.sol.toUpperCase()} (${note.id})</text>
+          </g>
+        `;
+      }
+
+      svg.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 5. PIANO KEYBOARD RENDERER (C4 to C6)
+    // =========================================================================
+    function renderPiano() {
+      const container = document.getElementById('piano-container');
+      const whiteWidth = 45; // 15 * 45 = 675px
+      container.innerHTML = '';
+
+      // Render 15 white keys
+      NOTES.forEach((n, idx) => {
+        const key = document.createElement('button');
+        key.type = 'button';
+        key.dataset.noteId = n.id;
+        key.className = 'white-key absolute top-0 bottom-0 rounded-b-xl border border-slate-300 flex flex-col items-center justify-end pb-2.5 focus:outline-none';
+        key.style.left = `${idx * whiteWidth}px`;
+        key.style.width = `${whiteWidth - 2}px`;
+
+        const labelHtml = state.showKeyLabels
+          ? `<span class="text-xs font-extrabold text-slate-700 leading-none">${n.sol}</span>
+             <span class="text-[10px] font-semibold text-slate-400 mt-0.5">${n.id}</span>`
+          : (n.id === 'C4' || n.id === 'C5' || n.id === 'C6'
+              ? `<span class="text-[10px] font-bold text-amber-600/80">${n.id}</span>`
+              : '');
+
+        key.innerHTML = labelHtml;
+        key.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          handlePianoPress(n, key);
+        });
+        container.appendChild(key);
+      });
+
+      // Decorative black keys for realistic piano visual orientation
+      const blackPositions = [0, 1, 3, 4, 5, 7, 8, 10, 11, 12]; // after C, D, F, G, A in both octaves
+      blackPositions.forEach((wIdx) => {
+        const bKey = document.createElement('div');
+        bKey.className = 'black-key absolute top-0 rounded-b-lg z-10 pointer-events-none';
+        bKey.style.left = `${(wIdx + 1) * whiteWidth - 13}px`;
+        bKey.style.width = '24px';
+        bKey.style.height = '92px';
+        container.appendChild(bKey);
+      });
+    }
+
+    function handlePianoPress(note, keyEl) {
+      playNoteSound(note.freq, 0.4);
+      if (state.view !== 'game' || state.locked) return;
+
+      if (note.id === state.currentNote.id) {
+        keyEl.classList.add('key-correct');
+        setTimeout(() => keyEl.classList.remove('key-correct'), 450);
+        handleCorrectAnswer('piano');
+      } else {
+        keyEl.classList.add('key-wrong');
+        setTimeout(() => keyEl.classList.remove('key-wrong'), 350);
+        handleWrongAnswer(note);
+      }
+    }
+
+    // =========================================================================
+    // 6. GAMEPLAY LOOP & TUTOR FEEDBACK
+    // =========================================================================
+    function renderLevels() {
+      const tabs = document.getElementById('level-tabs');
+      tabs.innerHTML = '';
+      LEVELS.forEach((lvl, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = idx === state.levelIdx;
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition border ${
+          active
+            ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+            : 'bg-slate-800/70 text-slate-400 border-slate-700/60 hover:text-slate-200'
+        }`;
+        btn.textContent = lvl.name;
+        btn.addEventListener('click', () => selectLevel(idx));
+        tabs.appendChild(btn);
+      });
+    }
+
+    function selectLevel(idx) {
+      state.levelIdx = idx;
+      state.score = 0;
+      state.streak = 0;
+      state.roundTotal = LEVELS[idx].count;
+      state.noteBag = [];
+      savePrefs();
+      renderLevels();
+      updateStatsUI();
+      pickNextNote();
+      document.getElementById('tutor-message').textContent = `已切换到【${LEVELS[idx].name}】（${LEVELS[idx].desc}），开始吧！`;
+    }
+
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function pickNextNote() {
+      state.locked = false;
+      state.pitchHoldStart = 0;
+      document.getElementById('pitch-hold-bar').style.width = '0%';
+      document.getElementById('hint-banner').classList.add('hidden');
+
+      const poolIds = LEVELS[state.levelIdx].noteIds;
+      const pool = NOTES.filter(n => poolIds.includes(n.id));
+      if (!state.noteBag || state.noteBag.length === 0) {
+        state.noteBag = shuffleArray(pool);
+        if (state.noteBag.length > 1 && state.currentNote && state.noteBag[state.noteBag.length - 1].id === state.currentNote.id) {
+          const swapIdx = Math.floor(Math.random() * (state.noteBag.length - 1));
+          const last = state.noteBag.length - 1;
+          [state.noteBag[last], state.noteBag[swapIdx]] = [state.noteBag[swapIdx], state.noteBag[last]];
+        }
+      }
+      const next = state.noteBag.pop();
+      state.currentNote = next;
+      renderStaff(next, 'idle');
+    }
+
+    function updateStatsUI() {
+      document.getElementById('stat-streak').textContent = state.streak;
+      document.getElementById('stat-score').textContent = state.score;
+      document.getElementById('stat-total').textContent = state.roundTotal;
+      const pct = Math.min(100, Math.round((state.score / state.roundTotal) * 100));
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+    }
+
+    function handleCorrectAnswer(source) {
+      if (state.locked) return;
+      state.locked = true;
+      state.streak += 1;
+      state.score += 1;
+      updateStatsUI();
+
+      renderStaff(state.currentNote, 'correct');
+      playNoteSound(state.currentNote.freq, 0.5);
+
+      const praise = PRAISE_MSGS[Math.floor(Math.random() * PRAISE_MSGS.length)];
+      const streakText = state.streak >= 3 ? ` 🔥 ${state.streak} 连击！` : '';
+      document.getElementById('tutor-message').textContent = `${praise}${streakText}`;
+      document.getElementById('tutor-avatar').textContent = state.streak >= 3 ? '🌟' : '🦉';
+
+      if (state.score >= state.roundTotal) {
+        setTimeout(() => showRoundComplete(), 750);
+      } else {
+        setTimeout(() => pickNextNote(), 850);
+      }
+    }
+
+    function handleWrongAnswer(guessedNote) {
+      state.streak = 0;
+      updateStatsUI();
+      playChime(false);
+
+      const staffBox = document.getElementById('staff-container');
+      staffBox.classList.remove('shake-anim');
+      void staffBox.offsetWidth;
+      staffBox.classList.add('shake-anim');
+
+      if (guessedNote && guessedNote.step !== undefined) {
+        const dir = guessedNote.step < state.currentNote.step ? '再往高找找看 ⬆️' : '再往低找找看 ⬇️';
+        document.getElementById('tutor-message').textContent = `刚刚按的是 ${guessedNote.sol}，目标音符${dir}`;
+      } else {
+        document.getElementById('tutor-message').textContent = `好像不太对哦，可以点右上角“💡 提示”看看位置~`;
+      }
+    }
+
+    function showRoundComplete() {
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+      }
+      playChime(true);
+      const lvl = LEVELS[state.levelIdx];
+      document.getElementById('modal-summary').textContent =
+        `Lillian 完成了【${lvl.name}】的全部 ${state.roundTotal} 道认谱挑战！不靠简谱也能直接认出五线谱啦。`;
+      const nextBtn = document.getElementById('btn-modal-next');
+      if (state.levelIdx >= LEVELS.length - 1) {
+        nextBtn.textContent = '继续巩固本关';
+      } else {
+        nextBtn.textContent = `挑战 ${LEVELS[state.levelIdx + 1].name} →`;
+      }
+      document.getElementById('modal-complete').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 7. SPEECH RECOGNITION (Solfege Do-Re-Mi)
+    // =========================================================================
+    function matchSolfegeFromText(transcript) {
+      const clean = transcript.toLowerCase().trim();
+      if (!clean) return null;
+      // Check longest tokens first, or substring match for Chinese characters
+      for (const [sol, variants] of Object.entries(SOLFEGE_MAP)) {
+        for (const v of variants) {
+          if (v.length === 1 && /^[a-z]$/.test(v)) {
+            // Single English letter needs word boundary
+            if (new RegExp(`\\b${v}\\b`, 'i').test(clean)) return sol;
+          } else if (clean.includes(v)) {
+            return sol;
+          }
+        }
+      }
+      return null;
+    }
+
+    function stopSpeechRecognition() {
+      state.speechActive = false;
+      if (state.speechRec) {
+        try { state.speechRec.onend = null; state.speechRec.stop(); } catch (e) {}
+        state.speechRec = null;
+      }
+      document.getElementById('speech-pulse')?.classList.add('hidden');
+      const btn = document.getElementById('btn-speech-toggle');
+      if (btn) btn.textContent = '🎤';
+      const st = document.getElementById('speech-status');
+      if (st) st.textContent = '语音监听已暂停，点击麦克风开启';
+    }
+
+    function startSpeechRecognition(isCalibration = false) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        const msg = '当前浏览器不支持语音识别，建议使用安卓 Chrome，或切换为“吹笛/音高”模式与钢琴键盘。';
+        if (isCalibration) {
+          document.getElementById('calib-speech-heard').textContent = msg;
+        } else {
+          document.getElementById('speech-status').textContent = msg;
+        }
+        return;
+      }
+
+      stopPitchDetection();
+      stopSpeechRecognition();
+
+      const rec = new SR();
+      rec.lang = state.speechLang;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+      state.speechRec = rec;
+      state.speechActive = true;
+
+      if (!isCalibration) {
+        document.getElementById('speech-pulse').classList.remove('hidden');
+        document.getElementById('btn-speech-toggle').textContent = '⏹️';
+        document.getElementById('speech-status').textContent = '正在聆听唱名...（请说 do / re / mi）';
+      } else {
+        document.getElementById('calib-speech-badge').textContent = '聆听中...';
+        document.getElementById('calib-speech-badge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
+      }
+
+      rec.onresult = (event) => {
+        const res = event.results[event.results.length - 1];
+        let fullText = '';
+        let matched = null;
+        for (let i = 0; i < res.length; i++) {
+          const t = res[i].transcript;
+          if (i === 0) fullText = t;
+          const m = matchSolfegeFromText(t);
+          if (m) { matched = m; break; }
+        }
+
+        if (isCalibration) {
+          document.getElementById('calib-speech-heard').textContent = `“${fullText}”`;
+          const matchEl = document.getElementById('calib-speech-matched');
+          if (matched) {
+            matchEl.textContent = `✅ 成功识别为唱名：${matched.toUpperCase()}`;
+            matchEl.classList.remove('hidden');
+            document.getElementById('calib-speech-badge').textContent = '识别正常 ✓';
+            document.getElementById('calib-speech-badge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+            const pill = document.querySelector(`#calib-solfege-pills span[data-sol="${matched}"]`);
+            if (pill) {
+              pill.className = 'px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 border border-emerald-500/50 text-xs font-bold';
+            }
+          }
+        } else {
+          document.getElementById('speech-transcript').textContent = `听到：“${fullText}”${matched ? ` → ${matched}` : ''}`;
+          if (matched && !state.locked && res.isFinal) {
+            if (matched === state.currentNote.sol) {
+              handleCorrectAnswer('speech');
+            } else {
+              handleWrongAnswer(null);
+            }
+          } else if (matched && !state.locked && matched === state.currentNote.sol) {
+            // Instant reward on interim match if it matches target! Makes kids feel super responsive
+            handleCorrectAnswer('speech');
+          }
+        }
+      };
+
+      rec.onerror = (e) => {
+        const errText = e.error === 'not-allowed' ? '请允许浏览器使用麦克风权限' : `识别提示：${e.error}`;
+        if (isCalibration) {
+          document.getElementById('calib-speech-heard').textContent = errText;
+        } else {
+          document.getElementById('speech-status').textContent = errText;
+        }
+      };
+
+      rec.onend = () => {
+        if (state.speechActive) {
+          try { rec.start(); } catch (err) {}
+        }
+      };
+
+      try {
+        rec.start();
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 8. REAL-TIME PITCH DETECTION (Autocorrelation for Recorder / Singing)
+    // =========================================================================
+    function autoCorrelate(buf, sampleRate) {
+      let size = buf.length;
+      let rms = 0;
+      for (let i = 0; i < size; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / size);
+      if (rms < 0.015) return { freq: -1, rms }; // silence threshold
+
+      let r1 = 0, r2 = size - 1, thres = 0.2;
+      for (let i = 0; i < size / 2; i++) {
+        if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+      }
+      for (let i = 1; i < size / 2; i++) {
+        if (Math.abs(buf[size - i]) < thres) { r2 = size - i; break; }
+      }
+      const sliced = buf.slice(r1, r2);
+      size = sliced.length;
+      if (size < 20) return { freq: -1, rms };
+
+      const c = new Array(size).fill(0);
+      for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size - i; j++) {
+          c[i] += sliced[j] * sliced[j + i];
+        }
+      }
+      let d = 0;
+      while (c[d] > c[d + 1]) d++;
+      let maxval = -1, maxpos = -1;
+      for (let i = d; i < size; i++) {
+        if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+      }
+      let T0 = maxpos;
+      if (T0 <= 0) return { freq: -1, rms };
+
+      // Parabolic interpolation for higher accuracy
+      const x1 = c[T0 - 1] || c[T0], x2 = c[T0], x3 = c[T0 + 1] || c[T0];
+      const a = (x1 + x3 - 2 * x2) / 2;
+      const b = (x3 - x1) / 2;
+      if (a) T0 = T0 - b / (2 * a);
+
+      return { freq: sampleRate / T0, rms };
+    }
+
+    const NOTE_NAMES_12 = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const SOL_FROM_LETTER = { C: 'do', D: 're', E: 'mi', F: 'fa', G: 'sol', A: 'la', B: 'si' };
+
+    function freqToNoteInfo(freq) {
+      const midiFloat = 69 + 12 * Math.log2(freq / 440);
+      const midi = Math.round(midiFloat);
+      const cents = Math.round((midiFloat - midi) * 100);
+      const name = NOTE_NAMES_12[((midi % 12) + 12) % 12];
+      const octave = Math.floor(midi / 12) - 1;
+      return { midi, name, octave, cents, full: `${name}${octave}` };
+    }
+
+    function stopPitchDetection() {
+      state.pitchActive = false;
+      if (state.pitchRaf) {
+        cancelAnimationFrame(state.pitchRaf);
+        state.pitchRaf = null;
+      }
+      if (state.pitchStream) {
+        state.pitchStream.getTracks().forEach(t => t.stop());
+        state.pitchStream = null;
+      }
+      const btnGame = document.getElementById('btn-pitch-toggle');
+      if (btnGame) btnGame.textContent = '🎧 开启吹笛/哼唱监听';
+      const btnCalib = document.getElementById('btn-calib-pitch');
+      if (btnCalib) btnCalib.textContent = '🎧 开启音高检测测试';
+    }
+
+    async function startPitchDetection(isCalibration = false) {
+      stopSpeechRecognition();
+      stopPitchDetection();
+
+      try {
+        const ctx = ensureAudioCtx();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        state.pitchStream = stream;
+        state.pitchActive = true;
+
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 2048;
+        source.connect(analyser);
+        state.pitchAnalyser = analyser;
+
+        const buf = new Float32Array(analyser.fftSize);
+
+        if (isCalibration) {
+          document.getElementById('btn-calib-pitch').textContent = '⏹️ 停止音高测试';
+          document.getElementById('calib-pitch-badge').textContent = '检测中';
+          document.getElementById('calib-pitch-badge').className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+        } else {
+          document.getElementById('btn-pitch-toggle').textContent = '⏹️ 暂停音高监听';
+        }
+
+        const loop = () => {
+          if (!state.pitchActive) return;
+          analyser.getFloatTimeDomainData(buf);
+          const { freq, rms } = autoCorrelate(buf, ctx.sampleRate);
+
+          const volPct = Math.min(100, Math.round(rms * 450));
+          if (isCalibration) {
+            document.getElementById('calib-vol-bar').style.width = `${volPct}%`;
+          }
+
+          if (freq > 120 && freq < 2200) {
+            const info = freqToNoteInfo(freq);
+            if (isCalibration) {
+              document.getElementById('calib-pitch-hz').textContent = `${Math.round(freq)} Hz`;
+              const solLabel = SOL_FROM_LETTER[info.name] || '';
+              document.getElementById('calib-pitch-note').textContent = `${info.full} ${solLabel ? '(' + solLabel + ')' : ''}`;
+              const tuneTxt = Math.abs(info.cents) <= 18 ? '🎯 音准很棒！' : (info.cents > 0 ? '偏高一点' : '偏低一点');
+              document.getElementById('calib-pitch-cents').textContent = tuneTxt;
+            } else if (!state.locked) {
+              document.getElementById('game-pitch-detected').textContent = `${info.full}`;
+              // Check match according to octaveMode
+              const target = state.currentNote;
+              let isMatch = false;
+              if (state.octaveMode === 'any') {
+                isMatch = info.name === target.letter;
+              } else if (state.octaveMode === 'recorder') {
+                // Soprano recorder sounds 1 octave higher than written
+                isMatch = info.name === target.letter && (info.octave === target.octave + 1 || info.octave === target.octave);
+              } else {
+                isMatch = info.name === target.letter && info.octave === target.octave;
+              }
+
+              if (isMatch && Math.abs(info.cents) <= 35) {
+                const now = performance.now();
+                if (!state.pitchHoldStart) state.pitchHoldStart = now;
+                const elapsed = now - state.pitchHoldStart;
+                const holdPct = Math.min(100, Math.round((elapsed / 260) * 100));
+                document.getElementById('pitch-hold-bar').style.width = `${holdPct}%`;
+                if (elapsed >= 260) {
+                  state.pitchHoldStart = 0;
+                  handleCorrectAnswer('pitch');
+                }
+              } else {
+                state.pitchHoldStart = 0;
+                document.getElementById('pitch-hold-bar').style.width = '0%';
+              }
+            }
+          } else {
+            state.pitchHoldStart = 0;
+            if (!isCalibration) {
+              document.getElementById('pitch-hold-bar').style.width = '0%';
+            }
+          }
+
+          state.pitchRaf = requestAnimationFrame(loop);
+        };
+        loop();
+      } catch (err) {
+        const msg = '无法访问麦克风，请检查安卓浏览器权限设置';
+        if (isCalibration) {
+          document.getElementById('calib-pitch-cents').textContent = msg;
+        } else {
+          document.getElementById('game-pitch-tip').textContent = msg;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. UI EVENT BINDINGS & VIEW SWITCHING
+    // =========================================================================
+    function switchView(viewName) {
+      stopSpeechRecognition();
+      stopPitchDetection();
+      state.view = viewName;
+      document.getElementById('view-calibration').classList.toggle('hidden', viewName !== 'calibration');
+      document.getElementById('view-calibration').classList.toggle('flex', viewName === 'calibration');
+      document.getElementById('view-game').classList.toggle('hidden', viewName !== 'game');
+      document.getElementById('view-game').classList.toggle('flex', viewName === 'game');
+    }
+
+    function setInputMode(mode) {
+      stopSpeechRecognition();
+      stopPitchDetection();
+      state.inputMode = mode;
+
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        btn.className = `mode-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+          active ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+        }`;
+      });
+
+      document.getElementById('panel-speech').classList.toggle('hidden', mode !== 'speech');
+      document.getElementById('panel-pitch').classList.toggle('hidden', mode !== 'pitch');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // Initial Settings UI
+      document.getElementById('select-octave-mode').value = state.octaveMode;
+      document.getElementById('select-speech-lang').value = state.speechLang;
+
+      renderLevels();
+      renderPiano();
+      updateStatsUI();
+      pickNextNote();
+
+      // Nav buttons
+      document.getElementById('btn-nav-calib').addEventListener('click', () => switchView('calibration'));
+      document.getElementById('btn-nav-game').addEventListener('click', () => switchView('game'));
+      document.getElementById('btn-calib-done').addEventListener('click', () => switchView('game'));
+
+      document.getElementById('btn-mute').addEventListener('click', (e) => {
+        state.muted = !state.muted;
+        e.currentTarget.textContent = state.muted ? '🔇' : '🔊';
+      });
+
+      // Calibration controls
+      document.getElementById('btn-calib-speech').addEventListener('click', () => {
+        if (state.speechActive) stopSpeechRecognition();
+        else startSpeechRecognition(true);
+      });
+
+      document.getElementById('btn-calib-pitch').addEventListener('click', () => {
+        if (state.pitchActive) stopPitchDetection();
+        else startPitchDetection(true);
+      });
+
+      document.getElementById('select-speech-lang').addEventListener('change', (e) => {
+        state.speechLang = e.target.value;
+        savePrefs();
+        if (state.speechActive) startSpeechRecognition(true);
+      });
+
+      document.getElementById('select-octave-mode').addEventListener('change', (e) => {
+        state.octaveMode = e.target.value;
+        savePrefs();
+      });
+
+      // Gameplay controls
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        btn.addEventListener('click', () => setInputMode(btn.dataset.mode));
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        state.showKeyLabels = e.target.checked;
+        renderPiano();
+      });
+
+      document.getElementById('btn-play-ref').addEventListener('click', () => {
+        playNoteSound(state.currentNote.freq, 0.6);
+      });
+
+      document.getElementById('btn-hint').addEventListener('click', () => {
+        const hb = document.getElementById('hint-banner');
+        hb.textContent = `💡 小提示：${state.currentNote.hint}`;
+        hb.classList.remove('hidden');
+      });
+
+      document.getElementById('btn-speech-toggle').addEventListener('click', () => {
+        if (state.speechActive) stopSpeechRecognition();
+        else startSpeechRecognition(false);
+      });
+
+      document.getElementById('btn-pitch-toggle').addEventListener('click', () => {
+        if (state.pitchActive) stopPitchDetection();
+        else startPitchDetection(false);
+      });
+
+      // Modal buttons
+      document.getElementById('btn-modal-replay').addEventListener('click', () => {
+        document.getElementById('modal-complete').classList.add('hidden');
+        selectLevel(state.levelIdx);
+      });
+
+      document.getElementById('btn-modal-next').addEventListener('click', () => {
+        document.getElementById('modal-complete').classList.add('hidden');
+        const nextIdx = state.levelIdx < LEVELS.length - 1 ? state.levelIdx + 1 : state.levelIdx;
+        selectLevel(nextIdx);
+      });
+    });
+  </script>
+</body>
+</html>
