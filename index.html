@@ -230,7 +230,11 @@
           </div>
 
           <!-- Stats Badges -->
-          <div class="flex items-center gap-2 shrink-0 ml-auto">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+            <div class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold flex items-center gap-1" title="首次命中正确率，达到 80% 通关">
+              <span>🎯</span>
+              <span id="stat-acc">100%</span>
+            </div>
             <div class="px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300 text-xs font-bold flex items-center gap-1">
               <span>🔥</span>
               <span id="stat-streak">0</span>
@@ -238,7 +242,7 @@
             </div>
             <div class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1">
               <span>⭐</span>
-              <span id="stat-score">0</span>/<span id="stat-total">10</span>
+              <span id="stat-score">0</span>/<span id="stat-total">12</span>
             </div>
           </div>
         </div>
@@ -355,12 +359,29 @@
     <!-- Round Complete Modal -->
     <div id="modal-complete" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="glass-card rounded-3xl max-w-sm w-full p-6 text-center flex flex-col items-center gap-3 border border-amber-400/30">
-        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-3xl shadow-xl shadow-amber-500/30">
+        <div id="modal-icon" class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-3xl shadow-xl shadow-amber-500/30">
           🏆
         </div>
-        <h2 class="text-xl font-extrabold text-white">本关挑战完成！</h2>
+        <h2 id="modal-title" class="text-xl font-extrabold text-white">本关挑战完成！</h2>
+        <div id="modal-acc-box" class="w-full rounded-xl bg-slate-900/90 border border-slate-800 px-4 py-2.5 flex items-center justify-around text-xs">
+          <div>
+            <div class="text-slate-400">首次正确率</div>
+            <div id="modal-acc-val" class="text-lg font-extrabold text-emerald-400">100%</div>
+          </div>
+          <div class="h-7 w-px bg-slate-800"></div>
+          <div>
+            <div class="text-slate-400">通关标准</div>
+            <div class="text-lg font-extrabold text-slate-200">80%</div>
+          </div>
+          <div class="h-7 w-px bg-slate-800"></div>
+          <div>
+            <div class="text-slate-400">总失误</div>
+            <div id="modal-err-val" class="text-lg font-extrabold text-orange-300">0 次</div>
+          </div>
+        </div>
         <p id="modal-summary" class="text-sm text-slate-300 leading-relaxed"></p>
-        <div class="flex items-center gap-2 w-full mt-2">
+        <div id="modal-missed" class="hidden w-full rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 text-xs text-rose-200"></div>
+        <div class="flex items-center gap-2 w-full mt-1">
           <button id="btn-modal-replay" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition">
             再练一次
           </button>
@@ -439,6 +460,10 @@
       currentNote: NOTES[0],
       streak: 0,
       score: 0,
+      firstTryCorrect: 0,
+      wrongCount: 0,
+      hadErrorOnCurrent: false,
+      missedNoteIds: [],
       roundTotal: LEVELS[0].count,
       noteBag: [],
       locked: false, // prevents double-trigger during success animation
@@ -701,6 +726,10 @@
       state.levelIdx = idx;
       state.score = 0;
       state.streak = 0;
+      state.firstTryCorrect = 0;
+      state.wrongCount = 0;
+      state.hadErrorOnCurrent = false;
+      state.missedNoteIds = [];
       state.roundTotal = LEVELS[idx].count;
       state.noteBag = [];
       savePrefs();
@@ -721,6 +750,7 @@
 
     function pickNextNote() {
       state.locked = false;
+      state.hadErrorOnCurrent = false;
       state.pitchHoldStart = 0;
       document.getElementById('pitch-hold-bar').style.width = '0%';
       document.getElementById('hint-banner').classList.add('hidden');
@@ -740,7 +770,21 @@
       renderStaff(next, 'idle');
     }
 
+    function getAccuracyPct() {
+      const answered = state.score + (state.hadErrorOnCurrent ? 1 : 0);
+      if (answered === 0) return 100;
+      return Math.round((state.firstTryCorrect / answered) * 100);
+    }
+
     function updateStatsUI() {
+      const acc = getAccuracyPct();
+      const accEl = document.getElementById('stat-acc');
+      accEl.textContent = `${acc}%`;
+      accEl.parentElement.className = `px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 border ${
+        acc >= 80
+          ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+          : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+      }`;
       document.getElementById('stat-streak').textContent = state.streak;
       document.getElementById('stat-score').textContent = state.score;
       document.getElementById('stat-total').textContent = state.roundTotal;
@@ -751,6 +795,9 @@
     function handleCorrectAnswer(source) {
       if (state.locked) return;
       state.locked = true;
+      if (!state.hadErrorOnCurrent) {
+        state.firstTryCorrect += 1;
+      }
       state.streak += 1;
       state.score += 1;
       updateStatsUI();
@@ -772,6 +819,11 @@
 
     function handleWrongAnswer(guessedNote) {
       state.streak = 0;
+      state.wrongCount += 1;
+      state.hadErrorOnCurrent = true;
+      if (state.currentNote && !state.missedNoteIds.includes(state.currentNote.id)) {
+        state.missedNoteIds.push(state.currentNote.id);
+      }
       updateStatsUI();
       playChime(false);
 
@@ -789,19 +841,61 @@
     }
 
     function showRoundComplete() {
-      if (typeof confetti === 'function') {
-        confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
-      }
-      playChime(true);
       const lvl = LEVELS[state.levelIdx];
-      document.getElementById('modal-summary').textContent =
-        `Lillian 完成了【${lvl.name}】的全部 ${state.roundTotal} 道认谱挑战！不靠简谱也能直接认出五线谱啦。`;
+      const acc = Math.round((state.firstTryCorrect / state.roundTotal) * 100);
+      const passed = acc >= 80;
+
+      const iconEl = document.getElementById('modal-icon');
+      const titleEl = document.getElementById('modal-title');
+      const accValEl = document.getElementById('modal-acc-val');
+      const errValEl = document.getElementById('modal-err-val');
+      const summaryEl = document.getElementById('modal-summary');
+      const missedEl = document.getElementById('modal-missed');
+      const replayBtn = document.getElementById('btn-modal-replay');
       const nextBtn = document.getElementById('btn-modal-next');
-      if (state.levelIdx >= LEVELS.length - 1) {
-        nextBtn.textContent = '继续巩固本关';
+
+      accValEl.textContent = `${acc}%`;
+      accValEl.className = `text-lg font-extrabold ${passed ? 'text-emerald-400' : 'text-rose-400'}`;
+      errValEl.textContent = `${state.wrongCount} 次`;
+
+      if (state.missedNoteIds.length > 0) {
+        const labels = state.missedNoteIds.map(id => {
+          const n = NOTES.find(x => x.id === id);
+          return n ? `${n.id}(${n.sol})` : id;
+        });
+        missedEl.textContent = `📌 本轮容易犹豫的音：${labels.join('、')}`;
+        missedEl.classList.remove('hidden');
       } else {
-        nextBtn.textContent = `挑战 ${LEVELS[state.levelIdx + 1].name} →`;
+        missedEl.classList.add('hidden');
       }
+
+      if (passed) {
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+        }
+        playChime(true);
+        const stars = acc >= 95 ? '⭐⭐⭐ 完美通关！' : '⭐⭐ 顺利通关！';
+        iconEl.textContent = acc >= 95 ? '🏆' : '🌟';
+        iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-3xl shadow-xl shadow-amber-500/30';
+        titleEl.textContent = stars;
+        summaryEl.textContent = `Lillian 在【${lvl.name}】拿到 ${acc}% 首次正确率，成功达到 80% 通关标准！`;
+        replayBtn.className = 'flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition';
+        nextBtn.classList.remove('hidden');
+        if (state.levelIdx >= LEVELS.length - 1) {
+          nextBtn.textContent = '继续巩固本关';
+        } else {
+          nextBtn.textContent = `挑战 ${LEVELS[state.levelIdx + 1].name} →`;
+        }
+      } else {
+        playChime(false);
+        iconEl.textContent = '💪';
+        iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-3xl shadow-xl border border-slate-600';
+        titleEl.textContent = '差一点就通关啦！';
+        summaryEl.textContent = `本轮首次正确率为 ${acc}%，需要达到 80% 才能解锁下一关，再来一轮肯定行！`;
+        replayBtn.className = 'flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition';
+        nextBtn.classList.add('hidden');
+      }
+
       document.getElementById('modal-complete').classList.remove('hidden');
     }
 
